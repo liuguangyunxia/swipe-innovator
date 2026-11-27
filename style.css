@@ -1,0 +1,250 @@
+/* 重Roll破局器 (Swipe Innovator) - 悬浮球 + 弹出面板版 */
+
+/* 悬浮球本体 */
+.swi-fab {
+  position: fixed;
+  right: 14px;
+  bottom: 126px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1e1e24) 84%, #000 16%);
+  border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #888) 55%, transparent);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--SmartThemeBodyColor, #e8e8e8);
+  font-size: 15px;
+  cursor: pointer;
+  z-index: 3000;
+  user-select: none;
+  touch-action: none;
+  opacity: 0.72;
+  transition: opacity 0.18s ease, transform 0.15s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.swi-fab:hover,
+.swi-fab.is-open {
+  opacity: 1;
+}
+
+.swi-fab.is-dragging {
+  transition: none !important;
+  opacity: 0.95;
+  transform: scale(1.06);
+}
+
+/* 达到自动破局阈值时：外圈淡高亮提示 */
+.swi-fab.is-auto-ready {
+  opacity: 0.88;
+  border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 58%, transparent);
+}
+
+/* 用户主动选了不满标签或填了自定义内容时：点亮主题色 */
+.swi-fab.has-feedback {
+  opacity: 0.98;
+  background: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 28%, var(--SmartThemeBlurTintColor, #1e1e24));
+  border-color: var(--SmartThemeQuoteColor, #9d89ff);
+  color: var(--SmartThemeQuoteColor, #cbbfff);
+}
+
+/* 右上角已选数量小角标 */
+.swi-fab-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--SmartThemeQuoteColor, #8c75ff);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* 没有可重Roll的AI最后一楼时隐藏悬浮球 */
+.swi-fab.is-hidden {
+  display: none !important;
+}
+
+/* 生成期间半透明防误触 */
+body[data-generating="true"] .swi-fab {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+/* 点开后的浮动卡片面板 */
+.swi-popover {
+  position: fixed;
+  width: min(320px, calc(100vw - 24px));
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1f1f26) 95%, #000 5%);
+  border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #777) 68%, transparent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--SmartThemeBodyColor, inherit);
+  font-size: calc(var(--mainFontSize, 15px) * 0.82);
+  line-height: 1.4;
+  z-index: 3001;
+  display: none;
+  flex-direction: column;
+  gap: 9px;
+  user-select: none;
+  animation: swi-pop-in 0.14s ease-out;
+}
+
+.swi-popover.open {
+  display: flex;
+}
+
+body[data-generating="true"] .swi-popover {
+  display: none !important;
+}
+
+@keyframes swi-pop-in {
+  from { opacity: 0; transform: scale(0.95) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.swi-pop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.swi-pop-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: calc(var(--mainFontSize, 15px) * 0.84);
+}
+
+.swi-pop-sub {
+  font-weight: 400;
+  opacity: 0.68;
+  font-size: 0.9em;
+}
+
+.swi-close-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--SmartThemeBodyColor, inherit);
+  opacity: 0.6;
+  cursor: pointer;
+  padding: 2px 6px;
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 4px;
+}
+
+.swi-close-btn:hover {
+  opacity: 1;
+}
+
+.swi-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.swi-chip {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #777) 58%, transparent);
+  background: color-mix(in srgb, var(--SmartThemeBodyColor, #fff) 5%, transparent);
+  color: var(--SmartThemeBodyColor, inherit);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: calc(var(--mainFontSize, 15px) * 0.78);
+  line-height: 1.45;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: all 0.14s ease;
+}
+
+.swi-chip:hover {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 60%, transparent);
+}
+
+.swi-chip.active {
+  opacity: 1;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 28%, transparent);
+  border-color: var(--SmartThemeQuoteColor, #9d89ff);
+}
+
+.swi-custom-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 9px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  font-size: calc(var(--mainFontSize, 15px) * 0.8) !important;
+  height: auto !important;
+}
+
+.swi-pop-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.swi-action-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #777) 55%, transparent);
+  background: transparent;
+  color: var(--SmartThemeBodyColor, inherit);
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: calc(var(--mainFontSize, 15px) * 0.78);
+  cursor: pointer;
+  opacity: 0.85;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+
+.swi-action-btn:hover {
+  opacity: 1;
+}
+
+.swi-action-btn.primary {
+  background: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 28%, transparent);
+  border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 72%, transparent);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.swi-action-btn.primary:hover {
+  background: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 44%, transparent);
+}
+
+/* 扩展设置面板微调 */
+#swi-settings-root .swi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 6px 0;
+}
+
+#swi-settings-root .swi-hint {
+  font-size: 0.85em;
+  opacity: 0.72;
+  margin-top: 2px;
+  line-height: 1.4;
+}
