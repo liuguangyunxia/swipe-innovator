@@ -201,12 +201,33 @@ function triggerSwipeRollNow() {
   closePopover();
 
   const ctx = getCtx();
-  if (typeof ctx?.generate === 'function') {
-    ctx.generate('swipe');
+  const lastInfo = getEligibleLastAiMessage();
+  if (!ctx || !lastInfo) return;
+
+  const { mesId, message } = lastInfo;
+  const swipeLen = Array.isArray(message.swipes) ? message.swipes.length : 1;
+
+  // 严禁直接裸调 ctx.generate('swipe')！
+  // 原生 Generate('swipe') 本身不会推进 swipe_id，只有在原生 swipe() 流程里把 swipe_id 设为 swipes.length（overswipe）后，
+  // saveReply 才会把新内容写入新页；否则 saveReply 只会给 swipes.length++ 留一个空页，并把新内容覆盖进旧页！
+  if (typeof ctx.swipe?.to === 'function') {
+    void ctx.swipe.to(null, 'right', {
+      source: 'slash_command',
+      forceMesId: mesId,
+      forceSwipeId: swipeLen,
+    });
     return;
   }
+
+  // 兼容较旧版本 SillyTavern：若无 ctx.swipe.to，先对齐到最后一页再点击原生右箭头触发标准 overswipe
+  if (Array.isArray(message.swipes) && message.swipes.length > 0 && message.swipe_id !== message.swipes.length - 1) {
+    message.swipe_id = message.swipes.length - 1;
+    message.mes = message.swipes[message.swipe_id] ?? message.mes;
+  }
   const rightSwipeBtn = document.querySelector('#chat > .mes.last_mes .swipe_right');
-  rightSwipeBtn?.click();
+  if (rightSwipeBtn) {
+    rightSwipeBtn.click();
+  }
 }
 
 /**

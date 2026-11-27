@@ -6,7 +6,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "liuguangyunxia",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "homePage": "https://github.com/liuguangyunxia/swipe-innovator",
   "description": "当对 AI 连续重 Roll 时，自动汇总前几次被否决的候选摘要，并支持一键勾选不满意的原因（剧情/文风/人设/节奏/自定义），引导 AI 换方向破局。"
 }
