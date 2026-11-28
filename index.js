@@ -196,37 +196,70 @@ function closePopover() {
   runtime.fabEl?.classList.remove('is-open');
 }
 
-function triggerSwipeRollNow() {
-  if (document.body.dataset.generating === 'true') return;
+/**
+ * 清理可能由旧版或异常中断残留的 undefined 幽灵槽位，防止 syncSwipeToMes 报 Invalid swipe ID 导致左右滑全空白
+ */
+function sanitizeCorruptedSwipes(message) {
+  if (!message || !Array.isArray(message.swipes)) return;
+  while (message.swipes.length > 1 && typeof message.swipes[message.swipes.length - 1] !== 'string') {
+    message.swipes.pop();
+    if (Array.isArray(message.swipe_info) && message.swipe_info.length > message.swipes.length) {
+      message.swipe_info.length = message.swipes.length;
+    }
+  }
+  for (let i = 0; i < message.swipes.length; i++) {
+    if (typeof message.swipes[i] !== 'string') {
+      message.swipes[i] = '';
+    }
+  }
+  if (typeof message.swipe_id === 'number' && message.swipe_id >= message.swipes.length) {
+    message.swipe_id = Math.max(0, message.swipes.length - 1);
+    message.mes = message.swipes[message.swipe_id] ?? message.mes;
+  }
+}
+
+async function triggerSwipeRollNow() {
+  if (document.body.dataset.generating === 'true' || document.body.dataset.swiping === 'true') return;
   closePopover();
 
   const ctx = getCtx();
   const lastInfo = getEligibleLastAiMessage();
   if (!ctx || !lastInfo) return;
 
-  const { mesId, message } = lastInfo;
-  const swipeLen = Array.isArray(message.swipes) ? message.swipes.length : 1;
+  // 若 swipe-while-generating 正停留在生成完毕后的旧消息只读预览页，先退出预览层交还给原生状态
+  const swgReturnBtn = document.querySelector('#chat > .mes.last_mes .swg-return-btn');
+  if (swgReturnBtn instanceof HTMLElement) {
+    swgReturnBtn.click();
+    await new Promise((r) => requestAnimationFrame(r));
+  }
 
-  // 严禁直接裸调 ctx.generate('swipe')！
-  // 原生 Generate('swipe') 本身不会推进 swipe_id，只有在原生 swipe() 流程里把 swipe_id 设为 swipes.length（overswipe）后，
-  // saveReply 才会把新内容写入新页；否则 saveReply 只会给 swipes.length++ 留一个空页，并把新内容覆盖进旧页！
-  if (typeof ctx.swipe?.to === 'function') {
-    void ctx.swipe.to(null, 'right', {
-      source: 'slash_command',
-      forceMesId: mesId,
-      forceSwipeId: swipeLen,
-    });
+  const { mesId, message } = lastInfo;
+  sanitizeCorruptedSwipes(message);
+
+  // 触发方式与手动点原生右箭头 100% 同构：
+  // 1. 若用户当前正停在前面的旧页（如 1/3），先静默用标准 swipe 切到最后一页（3/3）；
+  // 2. 然后直接触发原生 .swipe_right DOM 点击（不传特殊 forceSwipeId / slash_command），走最干净的标准 overswipe！
+  if (Array.isArray(message.swipes) && message.swipes.length > 1 && message.swipe_id < message.swipes.length - 1) {
+    if (typeof ctx.swipe?.to === 'function') {
+      await ctx.swipe.to(null, 'right', {
+        source: 'swipe_picker',
+        forceMesId: mesId,
+        forceSwipeId: message.swipes.length - 1,
+        forceDuration: 0,
+      });
+    } else {
+      message.swipe_id = message.swipes.length - 1;
+      message.mes = message.swipes[message.swipe_id] ?? message.mes;
+    }
+  }
+
+  const rightSwipeBtn = document.querySelector('#chat > .mes.last_mes .swipe_right');
+  if (rightSwipeBtn instanceof HTMLElement) {
+    rightSwipeBtn.click();
     return;
   }
-
-  // 兼容较旧版本 SillyTavern：若无 ctx.swipe.to，先对齐到最后一页再点击原生右箭头触发标准 overswipe
-  if (Array.isArray(message.swipes) && message.swipes.length > 0 && message.swipe_id !== message.swipes.length - 1) {
-    message.swipe_id = message.swipes.length - 1;
-    message.mes = message.swipes[message.swipe_id] ?? message.mes;
-  }
-  const rightSwipeBtn = document.querySelector('#chat > .mes.last_mes .swipe_right');
-  if (rightSwipeBtn) {
-    rightSwipeBtn.click();
+  if (typeof ctx.swipe?.right === 'function') {
+    await ctx.swipe.right(null, { message });
   }
 }
 
