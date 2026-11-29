@@ -1,7 +1,7 @@
 /**
- * 重Roll破局器 (Swipe Innovator) - 悬浮球 + 弹出面板版
+ * 重Roll破局器 (Swipe Innovator) - 全端适配悬浮球 + 弹出面板版
  *
- * 1. 平时收起为一个 38px 的半透明可拖拽小悬浮球（不占用任何消息正文排版空间）；
+ * 1. 平时收起为一个 40px 可拖拽悬浮球（默认自动贴合 #sheld 聊天主框右侧边缘，完美适配电脑宽屏与手机端；z-index 9990 不被侧边栏遮挡，内置内联 SVG 图标不依赖外部字体）；
  * 2. 点击悬浮球展开破局面板，勾选不满原因（剧情/文风/人设/节奏/复读/篇幅）或输入自定义吐槽；
  * 3. 发起重 Roll 时自动摘录前几次被否决的候选摘要 + 所选原因指导语，仅当次生成瞬时注入，结束后自动销毁。
  */
@@ -9,6 +9,9 @@
 const EXT_ID = 'swipe-innovator';
 const SETTINGS_KEY = 'swipe_innovator';
 const PROMPT_ID = 'swipe_innovator_ephemeral_hint';
+
+/** 内置纯矢量星芒魔棒 SVG，不依赖 FontAwesome 字体或主题图标覆盖 */
+const FAB_ICON_SVG = `<svg class="swi-fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 4-1 2-2 1 2 1 1 2 1-2 2-1-2-1Z"/><path d="m6 9-.5 1.5L4 11l1.5.5L6 13l.5-1.5L8 11l-1.5-.5Z"/><path d="m3 21 9-9"/><path d="m12.2 6.2 5.6 5.6"/></svg>`;
 
 /** 预设的不满维度标签与对应的破局指导语 */
 const REASON_PRESETS = [
@@ -47,14 +50,14 @@ const REASON_PRESETS = [
 const defaultSettings = {
   enabled: true,
   showBarMode: 'always',     // 'always': 最后一楼为AI消息时显示悬浮球 | 'after_first_swipe': 重Roll过1次后再显示悬浮球 | 'hidden': 隐藏悬浮球（仅后台自动破局）
-  autoTriggerCount: 2,       // 无手动标签时，已存在多少条被否决旧Swipe后自动触发
-  maxSwipesToInclude: 3,     // 最多摘录最近几条被否决的候选
-  snippetMaxChars: 240,      // 每条被否决候选最多截取多少字符做摘要
-  injectDepth: 0,            // 注入深度（0 = 紧贴最新消息末尾）
+  autoTriggerCount: 2,
+  maxSwipesToInclude: 3,
+  snippetMaxChars: 240,
+  injectDepth: 0,
   injectRole: 0,             // 0 = system, 1 = user
   autoClearTagsAfterRoll: false,
   showToastOnInject: true,
-  fabRight: 14,              // 记住用户拖拽后的悬浮球位置（距右边 px，若靠左则存负数或用 fabX/fabBottom）
+  fabCustomized: false,      // 用户是否手动拖放过位置（未手动拖放前默认自动吸附在 #sheld 聊天框右内侧，兼容电脑宽屏）
   fabBottom: 126,
   fabSide: 'right',          // 'left' | 'right'
   fabOffset: 14,
@@ -108,9 +111,6 @@ function hasManualFeedback() {
   return getFeedbackCount() > 0;
 }
 
-/**
- * 清洗并浓缩单条旧 Swipe，剥离思维链、状态栏、HTML/CSS 块
- */
 function summarizeRejectedSwipe(rawText, maxChars = 240) {
   if (!rawText || typeof rawText !== 'string') return '';
   const text = rawText
@@ -196,9 +196,6 @@ function closePopover() {
   runtime.fabEl?.classList.remove('is-open');
 }
 
-/**
- * 清理可能由旧版或异常中断残留的 undefined 幽灵槽位，防止 syncSwipeToMes 报 Invalid swipe ID 导致左右滑全空白
- */
 function sanitizeCorruptedSwipes(message) {
   if (!message || !Array.isArray(message.swipes)) return;
   while (message.swipes.length > 1 && typeof message.swipes[message.swipes.length - 1] !== 'string') {
@@ -226,19 +223,10 @@ async function triggerSwipeRollNow() {
   const lastInfo = getEligibleLastAiMessage();
   if (!ctx || !lastInfo) return;
 
-  // 若 swipe-while-generating 正停留在生成完毕后的旧消息只读预览页，先退出预览层交还给原生状态
-  const swgReturnBtn = document.querySelector('#chat > .mes.last_mes .swg-return-btn');
-  if (swgReturnBtn instanceof HTMLElement) {
-    swgReturnBtn.click();
-    await new Promise((r) => requestAnimationFrame(r));
-  }
-
   const { mesId, message } = lastInfo;
   sanitizeCorruptedSwipes(message);
 
-  // 触发方式与手动点原生右箭头 100% 同构：
-  // 1. 若用户当前正停在前面的旧页（如 1/3），先静默用标准 swipe 切到最后一页（3/3）；
-  // 2. 然后直接触发原生 .swipe_right DOM 点击（不传特殊 forceSwipeId / slash_command），走最干净的标准 overswipe！
+  // 若用户当前正停在前面的旧页（如 1/3），先无动画切到最后一页（3/3），再点击原生 .swipe_right 触发标准 overswipe
   if (Array.isArray(message.swipes) && message.swipes.length > 1 && message.swipe_id < message.swipes.length - 1) {
     if (typeof ctx.swipe?.to === 'function') {
       await ctx.swipe.to(null, 'right', {
@@ -264,18 +252,36 @@ async function triggerSwipeRollNow() {
 }
 
 /**
- * 将存储的位置应用到悬浮球上，并保证不超出屏幕可视范围
+ * 全端自适应定位：
+ * - 若用户未手动拖拽过位置：自动沿着 `#sheld`（酒馆居中聊天主容器）的右内侧边缘放置！
+ *   这样在电脑端宽屏（#sheld 只占屏幕中间 50vw，两侧常驻角色面板/预设面板）时，悬浮球会稳稳停在聊天框右下角，既不会跑到屏幕最右边被侧边栏吃掉，也不用鼠标横跨半个屏幕去点。
+ * - 若用户手动拖拽过位置：尊重用户保存的坐标，并限制在可视窗口安全范围内。
  */
 function applyFabPosition() {
   const fab = runtime.fabEl;
   if (!fab) return;
   const s = getSettings();
-  const maxBottom = Math.max(60, window.innerHeight - 54);
+  const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+
+  const maxBottom = Math.max(60, vh - 56);
   const clampedBottom = Math.min(maxBottom, Math.max(58, Number(s.fabBottom) || 126));
-  const clampedOffset = Math.min(Math.max(8, Number(s.fabOffset) || 14), Math.max(8, window.innerWidth - 48));
 
   fab.style.bottom = `${clampedBottom}px`;
   fab.style.top = 'auto';
+
+  if (!s.fabCustomized) {
+    const sheld = document.getElementById('sheld');
+    const sheldRect = sheld?.getBoundingClientRect?.();
+    if (sheldRect && sheldRect.width > 160 && sheldRect.right <= vw + 4) {
+      const rightFromSheld = Math.max(12, Math.round(vw - sheldRect.right + 14));
+      fab.style.right = `${Math.min(vw - 50, rightFromSheld)}px`;
+      fab.style.left = 'auto';
+      return;
+    }
+  }
+
+  const clampedOffset = Math.min(Math.max(8, Number(s.fabOffset) || 14), Math.max(8, vw - 50));
   if (s.fabSide === 'left') {
     fab.style.left = `${clampedOffset}px`;
     fab.style.right = 'auto';
@@ -285,9 +291,6 @@ function applyFabPosition() {
   }
 }
 
-/**
- * 根据悬浮球当前位置智能对齐弹出框（避免贴边溢出屏幕）
- */
 function positionPopoverNearFab() {
   const fab = runtime.fabEl;
   const pop = runtime.popoverEl;
@@ -296,9 +299,8 @@ function positionPopoverNearFab() {
   const rect = fab.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const popWidth = Math.min(320, vw - 24);
+  const popWidth = Math.min(330, vw - 24);
 
-  // 水平对齐：若球偏右，面板右边缘对齐球右边缘；若球偏左，面板左边缘对齐球左边缘
   if (rect.left + rect.width / 2 >= vw / 2) {
     const rightPx = Math.max(12, Math.min(vw - popWidth - 12, vw - rect.right));
     pop.style.right = `${rightPx}px`;
@@ -309,7 +311,6 @@ function positionPopoverNearFab() {
     pop.style.right = 'auto';
   }
 
-  // 垂直对齐：默认在球上方弹出；如果球太靠屏幕顶部放不下，则在球下方弹出
   const popRect = pop.getBoundingClientRect();
   const popHeight = popRect.height || 230;
   if (rect.top >= popHeight + 18) {
@@ -321,9 +322,6 @@ function positionPopoverNearFab() {
   }
 }
 
-/**
- * 为悬浮球绑定手指/鼠标自由拖拽（轻点展开，拖动移位）
- */
 function installFabDrag(fab) {
   let pointerId = null;
   let startX = 0;
@@ -359,8 +357,8 @@ function installFabDrag(fab) {
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const newLeft = Math.max(8, Math.min(vw - 46, origLeft + dx));
-    const newBottom = Math.max(58, Math.min(vh - 54, origBottom - dy));
+    const newLeft = Math.max(8, Math.min(vw - 48, origLeft + dx));
+    const newBottom = Math.max(58, Math.min(vh - 56, origBottom - dy));
 
     fab.style.left = `${newLeft}px`;
     fab.style.right = 'auto';
@@ -383,8 +381,9 @@ function installFabDrag(fab) {
       const offset = side === 'left'
         ? Math.max(8, Math.round(rect.left))
         : Math.max(8, Math.round(vw - rect.right));
-      const bottom = Math.max(58, Math.min(vh - 54, Math.round(vh - rect.bottom)));
+      const bottom = Math.max(58, Math.min(vh - 56, Math.round(vh - rect.bottom)));
 
+      saveSetting('fabCustomized', true);
       saveSetting('fabSide', side);
       saveSetting('fabOffset', offset);
       saveSetting('fabBottom', bottom);
@@ -400,18 +399,14 @@ function installFabDrag(fab) {
   fab.addEventListener('pointercancel', finishDrag);
 }
 
-/**
- * 确保全局唯一悬浮球与弹出框已创建
- */
 function ensureFloatingNodes() {
-  // 顺手清理旧版可能残留的楼层内嵌条
   document.querySelectorAll('.swi-bar').forEach((el) => el.remove());
 
   if (!runtime.fabEl || !document.body.contains(runtime.fabEl)) {
     const fab = document.createElement('div');
     fab.className = 'swi-fab is-hidden';
     fab.title = '重Roll破局器（点击选择不满原因，按住可拖动位置）';
-    fab.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i><span class="swi-fab-badge" style="display:none"></span>`;
+    fab.innerHTML = `${FAB_ICON_SVG}<span class="swi-fab-badge" style="display:none"></span>`;
     document.body.appendChild(fab);
     runtime.fabEl = fab;
 
@@ -441,9 +436,6 @@ function ensureFloatingNodes() {
   }
 }
 
-/**
- * 刷新悬浮球状态与弹出卡片内容
- */
 function renderFloatingUI() {
   ensureFloatingNodes();
   const fab = runtime.fabEl;
@@ -473,6 +465,7 @@ function renderFloatingUI() {
   }
 
   fab.classList.remove('is-hidden');
+  applyFabPosition();
 
   const fbCount = getFeedbackCount();
   const manualActive = fbCount > 0;
@@ -513,7 +506,7 @@ function renderFloatingUI() {
   pop.innerHTML = `
     <div class="swi-pop-header">
       <div class="swi-pop-title">
-        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        ${FAB_ICON_SVG}
         <span>重Roll破局</span>
         <span class="swi-pop-sub">(${subStatus})</span>
       </div>
@@ -564,7 +557,7 @@ function renderFloatingUI() {
       e.stopPropagation();
       if (e.key === 'Enter') {
         e.preventDefault();
-        triggerSwipeRollNow();
+        void triggerSwipeRollNow();
       }
     });
   }
@@ -576,15 +569,12 @@ function renderFloatingUI() {
   });
 
   pop.querySelector('[data-action="roll-now"]')?.addEventListener('click', () => {
-    triggerSwipeRollNow();
+    void triggerSwipeRollNow();
   });
 
   positionPopoverNearFab();
 }
 
-/**
- * 在生成组装 Prompt 前注入瞬时破局提示词
- */
 function preparePromptBeforeGeneration(type, _options, dryRun) {
   if (dryRun) return;
 
@@ -724,8 +714,12 @@ function mountSettingsPanel() {
           <span>每次重Roll后自动清空已选原因标签</span>
         </label>
 
+        <div class="marginTop5">
+          <button type="button" class="menu_button" id="swi-cfg-resetpos">重置悬浮球默认位置</button>
+        </div>
+
         <div class="swi-hint">
-          提示：悬浮球可按住自由拖动位置；点空白处自动收起面板；破局提示仅当次生成有效，结束后自动销毁。
+          提示：默认自动吸附在聊天主框右侧边缘（适配电脑宽屏与手机屏），也可按住自由拖动位置；破局提示仅当次生成有效，结束后自动销毁。
         </div>
       </div>
     </div>
@@ -763,6 +757,16 @@ function mountSettingsPanel() {
   wrapper.querySelector('#swi-cfg-autoclear')?.addEventListener('change', (e) => {
     saveSetting('autoClearTagsAfterRoll', e.target.checked);
   });
+  wrapper.querySelector('#swi-cfg-resetpos')?.addEventListener('click', () => {
+    saveSetting('fabCustomized', false);
+    saveSetting('fabBottom', 126);
+    saveSetting('fabSide', 'right');
+    saveSetting('fabOffset', 14);
+    applyFabPosition();
+    if (globalThis.toastr) {
+      globalThis.toastr.success('悬浮球已恢复默认贴合聊天框位置');
+    }
+  });
 }
 
 function init() {
@@ -774,7 +778,6 @@ function init() {
 
   const { eventSource, eventTypes } = ctx;
 
-  // 点击面板外部任意区域时自动收起浮动面板
   document.addEventListener('click', (e) => {
     if (!runtime.panelOpen) return;
     const t = e.target;
@@ -819,12 +822,18 @@ function init() {
   if (eventTypes.MESSAGE_SWIPE_DELETED) {
     eventSource.on(eventTypes.MESSAGE_SWIPE_DELETED, () => requestAnimationFrame(renderFloatingUI));
   }
+  if (eventTypes.MOVABLE_PANELS_RESET) {
+    eventSource.on(eventTypes.MOVABLE_PANELS_RESET, () => requestAnimationFrame(applyFabPosition));
+  }
+  if (eventTypes.SETTINGS_UPDATED) {
+    eventSource.on(eventTypes.SETTINGS_UPDATED, () => requestAnimationFrame(applyFabPosition));
+  }
 
   mountSettingsPanel();
   setTimeout(mountSettingsPanel, 1500);
   setTimeout(renderFloatingUI, 300);
 
-  console.info(`[${EXT_ID}] 已加载（悬浮球版）：按需展开面板，引导AI重Roll破局`);
+  console.info(`[${EXT_ID}] v1.0.3 已加载：全端自适应悬浮球重Roll破局器`);
 }
 
 if (document.readyState === 'loading') {
