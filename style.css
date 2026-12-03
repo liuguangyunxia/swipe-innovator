@@ -101,7 +101,8 @@ body[data-generating="true"] .swi-fab {
   width: min(330px, calc(100vw - 24px));
   padding: 12px 13px;
   border-radius: 12px;
-  background-color: rgba(30, 30, 38, 0.96);
+  /* 面板背景与文字使用同一套主题配色。 */
+  background-color: var(--SmartThemeBlurTintColor, #1e1e26);
   border: 1px solid rgba(150, 150, 170, 0.45);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(14px);
@@ -178,7 +179,7 @@ body[data-generating="true"] .swi-popover {
 .swi-chip {
   appearance: none;
   border: 1px solid rgba(160, 160, 180, 0.42);
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: transparent;
   color: inherit;
   border-radius: 999px;
   padding: 3px 10px;
@@ -198,8 +199,8 @@ body[data-generating="true"] .swi-popover {
   opacity: 1;
   font-weight: 600;
   background-color: rgba(140, 117, 255, 0.34);
-  border-color: #a996ff;
-  color: #ffffff;
+  border-color: var(--SmartThemeQuoteColor, #a996ff);
+  color: var(--SmartThemeBodyColor, #ececf1);
 }
 
 .swi-custom-input {
@@ -210,6 +211,14 @@ body[data-generating="true"] .swi-popover {
   border-radius: 7px !important;
   font-size: calc(var(--mainFontSize, 15px) * 0.82) !important;
   height: auto !important;
+  background-color: var(--SmartThemeBlurTintColor, #1e1e26);
+  color: var(--SmartThemeBodyColor, #ececf1);
+  border: 1px solid var(--SmartThemeBorderColor, rgba(150, 150, 170, 0.45));
+}
+
+.swi-custom-input::placeholder {
+  color: inherit;
+  opacity: 0.6;
 }
 
 .swi-pop-footer {
@@ -223,7 +232,7 @@ body[data-generating="true"] .swi-popover {
 .swi-action-btn {
   appearance: none;
   border: 1px solid rgba(160, 160, 180, 0.45);
-  background: rgba(255, 255, 255, 0.05);
+  background: transparent;
   color: inherit;
   border-radius: 7px;
   padding: 4px 10px;
@@ -240,8 +249,8 @@ body[data-generating="true"] .swi-popover {
 
 .swi-action-btn.primary {
   background-color: rgba(140, 117, 255, 0.36);
-  border-color: #a996ff;
-  color: #ffffff;
+  border-color: var(--SmartThemeQuoteColor, #a996ff);
+  color: var(--SmartThemeBodyColor, #ececf1);
   opacity: 1;
   font-weight: 600;
 }
